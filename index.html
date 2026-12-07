@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
+    />
+    <meta name="theme-color" content="#0d6efd" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>長さ入力補助ツール</title>
+    <script type="module" crossorigin src="./assets/index-TX4OZ7lU.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index---vjVWz9.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (() => {
+        const show_error = (message) => {
+          if (document.getElementById('fatal_error') !== null) {
+            return;
+          }
+          const element = document.createElement('pre');
+          element.id = 'fatal_error';
+          element.style.cssText = [
+            'position:fixed', 'inset:0', 'z-index:2147483647', 'margin:0',
+            'padding:20px', 'background:#fff5f5', 'color:#991b1b',
+            'font:13px/1.5 monospace', 'white-space:pre-wrap', 'overflow:auto',
+          ].join(';');
+          element.textContent = `Unexpected error. Reload the page.\n\n${message}`;
+          document.body.appendChild(element);
+        };
+        window.addEventListener('error', (event) => {
+          const detail = event.error
+            ? `${event.error.message}\n${event.error.stack ?? ''}`
+            : event.message;
+          show_error(String(detail));
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+          const detail = event.reason
+            ? `${event.reason.message ?? event.reason}\n${event.reason.stack ?? ''}`
+            : 'Unknown rejection';
+          show_error(String(detail));
+        });
+      })();
+    </script>
+  </body>
+</html>
