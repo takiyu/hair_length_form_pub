@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>測定ストランドビューア</title>
+<meta name="claude:search" content="頭皮の測定点ごとの毛の長さからストランドヘアを生やして表示するWebGPUの3Dビューア。測定点の毛は測定値どおり、それ以外は補間した長さになる。毛の本数・太さ・色・流れを選べ、長さのヒートマップや測定点の表示、測定PDFの読み込みもできる。暗い背景にマネキンの頭と髪が描かれる。">
+<style>
+/* VOICE: 計測器。静かで正確  IDEA: 夜の撮影スタジオのモニター(Strand Hair Bench を継承)
+   PICTURE: 全画面のマネキンと髪  COLOUR and TYPE: プラム黒 / 白 / ローズ、Inter系
+   LAYOUT: 左にキャンバス、右に設定。狭い画面は上下 */
+:root{color-scheme:dark;--bg:#1a0f1f;--rose:#ff8fa3;--dusk:#b3a0c6;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:15px/1.45 Inter,system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif;overflow:hidden}
+body{display:grid;grid-template-columns:1fr 340px}
+#stage{position:relative;overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#hud{position:absolute;left:16px;top:14px;pointer-events:none;font-size:13px;color:#e8dcee;text-shadow:0 1px 5px #000;white-space:pre-line;font-variant-numeric:tabular-nums}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels span{position:absolute;left:0;top:0;font-size:13px;padding:0 6px;border-radius:8px;background:rgba(26,15,31,.8);color:#ffe3a6;white-space:nowrap;font-variant-numeric:tabular-nums}
+#views{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#legend{position:absolute;left:16px;bottom:70px;width:200px;font-size:13px}
+#legend i{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,#2563eb,#06b6d4 20%,#22c55e 40%,#eab308 60%,#f97316 80%,#dc2626)}
+#legend div{display:flex;justify-content:space-between}
+aside{overflow-y:auto;padding:16px;border-left:1px solid var(--line);background:#211427}
+h1{font-size:20px;margin:0 0 8px;font-weight:600}h2{font-size:14px;color:var(--dusk);margin:20px 0 4px}
+.row{margin:10px 0}.row>label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.row b{color:var(--rose);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:30px;accent-color:var(--rose)}
+input[type=number]{font:inherit;font-size:16px;width:108px;text-align:right;color:#fff;background:#2e1d36;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--rose)}
+button,.file{font:inherit;color:#fff;background:rgba(46,29,54,.9);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer;display:inline-grid;place-items:center}
+button.on{outline:2px solid var(--rose)}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px}
+.sw{display:flex;gap:8px}.sw button{width:44px;padding:0;border-radius:50%}
+.btns{display:flex;gap:6px;flex-wrap:wrap}.btns>*{flex:1}
+.note{font-size:13px;color:#cdbfd4;margin:6px 0}.err{color:var(--rose)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{padding:4px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--dusk);font-weight:600}
+dialog{max-width:92vw;background:#211427;color:#fff;border:1px solid var(--line);border-radius:12px}dialog img{max-width:100%;max-height:75vh;display:block;margin-bottom:8px}
+#msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--bg)}#msg[hidden],#legend[hidden]{display:none}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:55vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas><div id="labels"></div><div id="hud"></div>
+  <div id="legend" hidden><i></i><div><span id="lmin"></span><span id="lmax"></span></div></div>
+  <div id="views"></div><div id="msg">読み込み中…</div></div>
+<aside aria-label="設定">
+  <h1>測定ストランドビューア</h1>
+  <p class="note" id="src"></p>
+  <div class="row"><label for="n-count">毛の本数 <input type="number" id="n-count" min="50" max="300000" step="1"></label><input type="range" id="r-count" aria-label="毛の本数" min="0" max="1" step="0.001"></div>
+  <div class="row"><label for="n-dia">毛の太さ（直径 mm） <input type="number" id="n-dia" min="0.01" max="2" step="0.01"></label><input type="range" id="r-dia" aria-label="毛の太さ" min="0" max="1" step="0.001"></div>
+  <div class="row"><label>髪の色</label><div class="sw" id="colors"></div></div>
+  <h2>表示</h2>
+  <div class="row"><label>測定点の毛と長さを表示 <input type="checkbox" id="k-marks"></label></div>
+  <div class="row"><label>長さで色分け <input type="checkbox" id="k-heat"></label></div>
+  <div class="row"><label>測定点の毛だけ表示 <input type="checkbox" id="k-only"></label></div>
+  <h2>毛の流れ（長さには影響しません）</h2>
+  <div class="btns"><button id="p-photo">写真に近い形</button><button id="p-flat">まっすぐ下ろす</button></div>
+  <div id="sliders"></div>
+  <h2>スケール</h2>
+  <div class="row"><label for="n-scale">実寸 ÷ モデル寸法 <input type="number" id="n-scale" min="0.1" max="10" step="0.001"></label></div>
+  <p class="note">モデルの1単位が実寸の1mなら1のままで使えます。</p>
+  <h2>入出力</h2>
+  <div class="btns"><label class="file">測定PDFを開く<input type="file" id="f-pdf" accept="application/pdf"></label><label class="file">モデル(GLB)を開く<input type="file" id="f-glb" accept=".glb"></label><button id="shot">画像にする</button><button id="reset">設定を戻す</button></div>
+  <p class="note err" id="err"></p>
+  <h2>測定点の照合</h2>
+  <p class="note" id="check"></p>
+  <table id="tbl"></table>
+</aside>
+<dialog id="dlg"><img id="shotimg" alt="レンダリング画像"><div class="btns"><a id="dl" class="file" download="strands.png">保存</a><button id="dlgx">閉じる</button></div><p class="note">保存ボタンが効かない場合は画像を右クリック（長押し）して保存してください。</p></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
